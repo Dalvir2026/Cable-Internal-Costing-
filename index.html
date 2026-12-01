@@ -27,12 +27,17 @@
       <div>
         <div class="flex items-center gap-2.5">
           <span class="bg-[#2C6E7F] text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded">IS 7098 / IS 8130 / IS 3975</span>
-          <span id="fxStatusBadge" class="bg-emerald-700/80 text-emerald-100 text-xs font-medium px-2.5 py-1 rounded">Daily Market Sync Ready</span>
+          <span id="fxStatusBadge" class="bg-emerald-700/80 text-emerald-100 text-xs font-medium px-2.5 py-1 rounded">Date Lookup Ready</span>
         </div>
         <h1 class="text-xl sm:text-2xl font-bold mt-1.5 tracking-tight">Internal Cable Costing Standard — 1.1 kV, 3.3 kV & 33 kV</h1>
         <p class="text-slate-300 text-xs sm:text-sm mt-0.5">CU & AL Power Cables • Armoured / Unarmoured • Flat Strip & Round Wire • XLPE / TR-XLPE / PVC</p>
       </div>
       <div class="bg-[#132744] border border-slate-700 rounded-lg p-3 flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+        <div>
+          <label for="rateDate" class="text-slate-400 block text-[11px] uppercase">Rate Date</label>
+          <input id="rateDate" type="date" onchange="onRateDateChange()" class="mt-0.5 rounded bg-slate-800 border border-slate-600 text-white px-2 py-1 text-xs font-semibold num" style="color-scheme: dark;" />
+        </div>
+        <div class="h-8 w-px bg-slate-700"></div>
         <div><span class="text-slate-400 block text-[11px] uppercase">USD / INR</span><span id="tickerFx" class="font-bold text-amber-300 num text-base">₹94.00</span></div>
         <div class="h-8 w-px bg-slate-700"></div>
         <div><span class="text-slate-400 block text-[11px] uppercase">LME Aluminium</span><span id="tickerAl" class="font-bold text-sky-300 num text-base">$2,824 / MT</span></div>
@@ -40,8 +45,11 @@
         <div><span class="text-slate-400 block text-[11px] uppercase">LME Copper</span><span id="tickerCu" class="font-bold text-orange-300 num text-base">$9,200 / MT</span></div>
         <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
         <div class="flex flex-col gap-1 no-print">
-          <button id="syncFxBtn" onclick="syncDailyRates()" class="bg-[#2C6E7F] hover:bg-[#235967] text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer">Sync Daily USD/INR</button>
-          <span id="lastUpdatedText" class="text-[10px] text-slate-400 text-right">Auto-syncs daily</span>
+          <div class="flex gap-1.5">
+            <button id="syncFxBtn" onclick="fetchRatesForDate()" class="bg-[#2C6E7F] hover:bg-[#235967] text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer">Fetch Date Rates</button>
+            <button onclick="saveRatesForDate()" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer" title="Save the LME and USD/INR values currently entered against the selected date">Save for Date</button>
+          </div>
+          <span id="lastUpdatedText" class="text-[10px] text-slate-400 text-right">Select any date</span>
         </div>
       </div>
     </div>
@@ -219,7 +227,7 @@
   <footer class="bg-white border-t border-slate-200 text-slate-500 text-xs py-3 px-4 mt-8">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between gap-2">
       <span>Internal Cable Costing Standard (Audited v4) • Conforms to IS 7098 Pt-1/Pt-2, IS 8130 & IS 3975</span>
-      <span>USD/INR auto-fetches daily from Open Exchange Rates API; LME rates persist locally per browser.</span>
+      <span>USD/INR for any date comes from Frankfurter (ECB reference rates); LME rates are the ones you save per date in this browser.</span>
     </div>
   </footer>
 <script>
@@ -512,40 +520,78 @@ function loadRatesFromStorage() {
       Object.entries(RATE_FIELDS).forEach(([k, id]) => { if (saved[k] !== undefined) $(id).value = saved[k]; });
     }
   } catch (e) {}
-  const todayStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-  let last = null;
-  try { last = localStorage.getItem("cable_fx_date"); } catch (e) {}
-  if (last !== todayStr) syncDailyRates(true);
-  else { $("fxStatusBadge").textContent = `Live USD/INR Synced (${todayStr})`; $("lastUpdatedText").textContent = `Synced today (${todayStr})`; }
+  $("rateDate").value = isoToday();
+  fetchRatesForDate(true);
 }
 
-async function syncDailyRates(silent = false) {
+const LME_KEY = "cable_rate_history_v1";
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const prettyDate = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+function readHistory() { try { return JSON.parse(localStorage.getItem(LME_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function writeHistory(h) { try { localStorage.setItem(LME_KEY, JSON.stringify(h)); return true; } catch (e) { return false; } }
+
+function findSavedRates(iso) {
+  const h = readHistory();
+  if (h[iso]) return { date: iso, ...h[iso] };
+  const earlier = Object.keys(h).filter(d => d <= iso).sort();
+  if (earlier.length) { const d = earlier[earlier.length - 1]; return { date: d, ...h[d] }; }
+  return null;
+}
+
+function onRateDateChange() { fetchRatesForDate(); }
+
+function saveRatesForDate() {
+  const iso = $("rateDate").value || isoToday();
+  const h = readHistory();
+  h[iso] = { al: num("rtLmeAl"), cu: num("rtLmeCu"), fx: num("rtFx") };
+  const ok = writeHistory(h);
+  $("lastUpdatedText").textContent = ok ? `Saved for ${prettyDate(iso)}` : "Could not save (browser storage blocked)";
+}
+
+async function fetchRatesForDate(silent = false) {
   const btn = $("syncFxBtn");
-  if (!silent) btn.textContent = "Syncing...";
+  const iso = $("rateDate").value || isoToday();
+  if (!$("rateDate").value) $("rateDate").value = iso;
+  if (!silent) btn.textContent = "Fetching...";
+  const notes = [];
+
+  // USD/INR for the chosen date (Frankfurter / ECB; weekends & holidays use the previous working day)
+  let fxOk = false;
   try {
-    const resp = await fetch("https://open.er-api.com/v6/latest/USD");
+    const path = iso >= isoToday() ? "latest" : iso;
+    const resp = await fetch(`https://api.frankfurter.dev/v1/${path}?base=USD&symbols=INR`);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
     const data = await resp.json();
     if (data && data.rates && data.rates.INR) {
       $("rtFx").value = parseFloat(data.rates.INR).toFixed(2);
-      const todayStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-      try { localStorage.setItem("cable_fx_date", todayStr); } catch (e) {}
-      $("fxStatusBadge").textContent = `Live USD/INR Synced (${todayStr})`;
-      $("lastUpdatedText").textContent = `Last FX sync: ${todayStr}`;
-      recalculate();
+      fxOk = true;
+      notes.push(data.date === iso ? "USD/INR fetched" : `USD/INR of ${prettyDate(data.date)}`);
     }
-  } catch (err) {
-    $("fxStatusBadge").textContent = "Offline / Manual Rates Active";
-    $("lastUpdatedText").textContent = "Using saved local rates";
-  } finally {
-    if (!silent) btn.textContent = "Sync Daily USD/INR";
+  } catch (err) {}
+
+  // LME + FX saved by the user
+  const saved = findSavedRates(iso);
+  if (saved) {
+    if (saved.al) $("rtLmeAl").value = saved.al;
+    if (saved.cu) $("rtLmeCu").value = saved.cu;
+    if (!fxOk && saved.fx) { $("rtFx").value = saved.fx; fxOk = true; notes.push("USD/INR saved"); }
+    notes.push(saved.date === iso ? "LME saved" : `LME of ${prettyDate(saved.date)}`);
+  } else {
+    notes.push("no saved LME - enter and press Save for Date");
   }
+
+  $("fxStatusBadge").textContent = fxOk ? `Rates for ${prettyDate(iso)}` : "Offline / Manual Rates Active";
+  $("lastUpdatedText").textContent = notes.join(" • ");
+  if (!silent) btn.textContent = "Fetch Date Rates";
+  recalculate();
 }
 
 function resetDefaultRates() {
   try { localStorage.removeItem("cable_rates_v4"); localStorage.removeItem("cable_rates_saved"); } catch (e) {}
   const defs = { rtLmeAl: 2824, rtLmeCu: 9200, rtFx: 94.00, rtRodPrem: 5.0, rtXlpe: 145.00, rtTrPrem: 18.0, rtSemicon: 175.00, rtFrlsh: 90.00, rtArmGs: 85.00, rtMarkup: 14.0, rtSizing: 93.5 };
   Object.entries(defs).forEach(([id, v]) => $(id).value = v);
-  $("fxStatusBadge").textContent = "Daily Market Sync Ready";
+  $("fxStatusBadge").textContent = "Date Lookup Ready";
   recalculate();
 }
 
