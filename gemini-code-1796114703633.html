@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Internal Cable Costing Standard — 1.1 kV / 3.3 kV / 33 kV (CU & AL)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root { color-scheme: light; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .num { font-variant-numeric: tabular-nums; }
+    .input-editable { background-color: #fffbeb; border-color: #f59e0b; color: #78350f; font-weight: 600; }
+    .input-editable:focus { outline: none; border-color: #1b365d; box-shadow: 0 0 0 2px rgba(27, 54, 93, 0.2); }
+    .input-override { background-color: #fef3c7; border-color: #d97706; color: #78350f; font-weight: 600; }
+    .tab-active { background-color: #1b365d; color: #ffffff; border-color: #1b365d; }
+    .tab-inactive { background-color: #ffffff; color: #334155; border-color: #cbd5e1; }
+    .tab-inactive:hover { background-color: #f8fafc; }
+    @media print { .no-print { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#1B365D] text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="bg-[#2C6E7F] text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded">IS 7098 / IS 8130 / IS 3975</span>
+          <span id="fxStatusBadge" class="bg-emerald-700/80 text-emerald-100 text-xs font-medium px-2.5 py-1 rounded">Date Lookup Ready</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold mt-1.5 tracking-tight">Internal Cable Costing Standard — 1.1 kV, 3.3 kV & 33 kV</h1>
+        <p class="text-slate-300 text-xs sm:text-sm mt-0.5">CU & AL Power Cables • Armoured / Unarmoured • Flat Strip & Round Wire • XLPE / TR-XLPE / PVC</p>
+      </div>
+      <div class="bg-[#132744] border border-slate-700 rounded-lg p-3 flex flex-wrap items-center justify-end gap-4 text-xs sm:text-sm lg:ml-auto">
+        <div class="bg-slate-900/80 border border-amber-400/70 rounded-md px-2.5 py-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="rateDate" class="text-amber-300 block text-[11px] font-semibold uppercase">Select Date</label>
+            <button type="button" onclick="setTodayDate()" class="text-[10px] text-sky-300 hover:text-white underline cursor-pointer no-print">Today</button>
+          </div>
+          <input id="rateDate" type="date" onchange="onRateDateChange()" class="mt-0.5 rounded bg-slate-800 border border-slate-600 text-white px-2 py-1 text-xs font-semibold num" style="color-scheme: dark;" />
+        </div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">USD / INR</span><span id="tickerFx" class="font-bold text-amber-300 num text-base">₹94.00</span></div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">LME Aluminium</span><span id="tickerAl" class="font-bold text-sky-300 num text-base">$2,824 / MT</span></div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">LME Copper</span><span id="tickerCu" class="font-bold text-orange-300 num text-base">$9,200 / MT</span></div>
+        <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
+        <div class="flex flex-col gap-1 no-print">
+          <div class="flex gap-1.5">
+            <button id="syncFxBtn" onclick="fetchRatesForDate()" class="bg-[#2C6E7F] hover:bg-[#235967] text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer">Fetch Date Rates</button>
+            <button onclick="saveRatesForDate()" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer" title="Save the LME and USD/INR values currently entered against the selected date">Save for Date</button>
+          </div>
+          <span id="lastUpdatedText" class="text-[10px] text-slate-400 text-right">Select any date</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="max-w-7xl w-full mx-auto px-4 pt-5 no-print">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 pb-3">
+      <div class="flex flex-wrap gap-2">
+        <button id="btnTabCalc" onclick="switchTab('calc')" class="tab-active px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">1. Costing Calculator</button>
+        <button id="btnTabMatrix" onclick="switchTab('matrix')" class="tab-inactive px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">2. Ready Reckoner (1.1 kV & 33 kV)</button>
+        <button id="btnTabStd" onclick="switchTab('std')" class="tab-inactive px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">3. IS 7098 / IS 8130 Master</button>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="exportQuoteCSV()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer">Export CSV Quote</button>
+        <button onclick="window.print()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer">Print / Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1">
+    <div id="tabCalc" class="space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
+          <div class="text-xs font-semibold text-emerald-800 uppercase">Ex-Works Rate</div>
+          <div id="kpiExWorksM" class="text-2xl font-bold text-emerald-900 num mt-1">₹0.00 / m</div>
+          <div id="kpiExWorksKm" class="text-xs text-emerald-700 num mt-0.5">₹0 / km (Excl. GST)</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg p-4">
+          <div class="text-xs font-semibold text-slate-500 uppercase">FOR / Delivered Rate</div>
+          <div id="kpiForM" class="text-2xl font-bold text-[#1B365D] num mt-1">₹0.00 / m</div>
+          <div id="kpiFreightNote" class="text-xs text-slate-500 num mt-0.5">Incl. Freight</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg p-4">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Total Order Value</div>
+          <div id="kpiOrderVal" class="text-2xl font-bold text-slate-900 num mt-1">₹0</div>
+          <div id="kpiOrderQty" class="text-xs text-slate-500 num mt-0.5">For 1.00 km</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg p-4">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Net Cable Weight</div>
+          <div id="kpiTotalWt" class="text-2xl font-bold text-slate-900 num mt-1">0 kg/km</div>
+          <div id="kpiCondShare" class="text-xs text-slate-500 num mt-0.5">Conductor Share: 0.0%</div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg p-4 col-span-2 lg:col-span-1">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Approx. Overall Dia</div>
+          <div id="kpiOD" class="text-2xl font-bold text-[#2C6E7F] num mt-1">0.0 mm</div>
+          <div id="kpiSpecBadge" class="text-xs text-slate-500 mt-0.5 truncate">3C × 300 AL 33 kV</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div class="bg-[#DCE6F1] px-4 py-2.5 border-b border-slate-300 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-[#1B365D] uppercase tracking-wide">1. Cable Specification & Construction</h2>
+            <span class="text-[11px] font-medium text-slate-600">Amber = Editable</span>
+          </div>
+          <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Conductor Metal</label>
+              <select id="inMetal" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="AL" selected>AL — Aluminium (SG 2.70)</option><option value="CU">CU — Copper (SG 8.96)</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Voltage Grade</label>
+              <select id="inVolt" onchange="onVoltageChange()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="1.1 kV">1.1 kV (LV Power)</option><option value="3.3 kV">3.3 kV (MV Power)</option><option value="33 kV" selected>33 kV (19/33 kV Earthed HT)</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Number of Cores</label>
+              <select id="inCores" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="1">1 Core (Single Core)</option><option value="2">2 Core</option><option value="3" selected>3 Core</option><option value="3.5">3.5 Core (3 + 0.5 Neutral)</option><option value="4">4 Core</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Conductor Size (sq.mm)</label>
+              <select id="inSize" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num"></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Primary Insulation Type</label>
+              <select id="inInsul" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="XLPE">XLPE (IS 7098 Standard)</option><option value="TR-XLPE" selected>TR-XLPE (Tree-Retardant HT)</option><option value="PVC">PVC Type A (IS 1554 / 694)</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Armouring Status</label>
+              <select id="inArmStatus" onchange="toggleArmourType()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="Armoured" selected>Armoured (Metallic)</option><option value="Unarmoured">Unarmoured</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Armouring Type (Flat / Round)</label>
+              <select id="inArmType" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="Flat Strip" selected>Flat Strip (IS 3975)</option><option value="Round Wire">Round Wire (IS 3975)</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Outer Sheath Jacket</label>
+              <select id="inSheath" onchange="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable">
+                <option value="FRLSH PVC" selected>FRLSH PVC (ST-2)</option><option value="Standard PVC">Standard PVC (ST-2)</option><option value="HDPE">HDPE Jacket</option></select></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Order Quantity (km)</label>
+              <input id="inQty" type="number" step="0.1" min="0.01" value="1.0" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Freight & Packing Basis</label>
+              <div class="flex gap-1.5">
+                <select id="inFreightMode" onchange="onFreightModeChange()" class="w-1/2 rounded border px-2 py-1.5 text-xs input-editable"><option value="pct" selected>% of Ex-Works</option><option value="fixed">Fixed ₹/km</option></select>
+                <input id="inFreightVal" type="number" step="0.1" min="0" value="2.5" oninput="recalculate()" class="w-1/2 rounded border px-2.5 py-1.5 text-sm input-editable num" /></div></div>
+            <div><label class="block text-xs font-semibold text-amber-900 mb-1">Optional: Conductor Dia (mm)</label>
+              <input id="inCustomDia" type="number" step="0.01" min="0" placeholder="Auto (IS 8130)" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-override num" /></div>
+            <div><label class="block text-xs font-semibold text-amber-900 mb-1">Optional: Conductor Wt (kg/km)</label>
+              <input id="inCustomWt" type="number" step="0.1" min="0" placeholder="Auto (IS 8130)" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-override num" /></div>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div class="bg-[#DCE6F1] px-4 py-2.5 border-b border-slate-300 flex items-center justify-between">
+            <h2 class="text-sm font-bold text-[#1B365D] uppercase tracking-wide">2. LME, FX & Compound Rates</h2>
+            <button onclick="resetDefaultRates()" class="text-xs text-[#2C6E7F] hover:underline font-semibold cursor-pointer">Reset Defaults</button>
+          </div>
+          <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">LME Aluminium (USD / MT)</label><input id="rtLmeAl" type="number" step="1" value="2824" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">LME Copper (USD / MT)</label><input id="rtLmeCu" type="number" step="1" value="9200" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">USD / INR Exchange Rate (₹)</label><input id="rtFx" type="number" step="0.01" value="94.00" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Metal Rod Premium (%)</label><input id="rtRodPrem" type="number" step="0.1" value="5.0" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">LV XLPE Compound (₹/kg)</label><input id="rtXlpe" type="number" step="0.5" value="145.00" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">TR-XLPE Grade Adder (%)</label><input id="rtTrPrem" type="number" step="0.5" value="18.0" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Extruded Semicon Rate (₹/kg)</label><input id="rtSemicon" type="number" step="1" value="175.00" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">FRLSH PVC Compound (₹/kg)</label><input id="rtFrlsh" type="number" step="0.5" value="90.00" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">GS Armour Strip/Wire (₹/kg)</label><input id="rtArmGs" type="number" step="0.5" value="85.00" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div><label class="block text-xs font-semibold text-slate-700 mb-1">Total Markup (Conv+OH+Profit %)</label><input id="rtMarkup" type="number" step="0.5" value="14.0" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-semibold text-slate-700 mb-1">IS 8130 Resistance Sizing Factor (%)</label><input id="rtSizing" type="number" step="0.1" value="93.5" oninput="recalculate()" class="w-full rounded border px-2.5 py-1.5 text-sm input-editable num" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div class="bg-[#DCE6F1] px-4 py-2.5 border-b border-slate-300"><h2 class="text-sm font-bold text-[#1B365D] uppercase tracking-wide">3. Layer-by-Layer Cost Build-Up & Contribution</h2></div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+              <thead><tr class="bg-[#2C6E7F] text-white text-xs uppercase">
+                <th class="py-2.5 px-3 text-center">Sr.</th><th class="py-2.5 px-3 text-left">Cable Layer / Component</th><th class="py-2.5 px-3 text-right">Net Wt (kg/km)</th><th class="py-2.5 px-3 text-right">Rate (₹/kg)</th><th class="py-2.5 px-3 text-right">Cost (₹/m)</th><th class="py-2.5 px-3 text-right">Cost (₹/km)</th><th class="py-2.5 px-3 text-right">Share</th>
+              </tr></thead>
+              <tbody id="costTableBody" class="divide-y divide-slate-200 num"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-[#1B365D] uppercase tracking-wide border-b border-slate-200 pb-2">Major Cost Contribution</h2>
+            <div id="barChartContainer" class="mt-4 space-y-3"></div>
+          </div>
+          <div class="mt-6 bg-slate-50 border border-slate-200 rounded p-3 text-xs space-y-1.5">
+            <div class="font-bold text-[#1B365D] uppercase">IS 7098 / IS 8130 Engineering Audit</div>
+            <div class="flex justify-between"><span class="text-slate-600">Active Conductor Dia:</span><span id="engDia" class="font-semibold num">0.00 mm</span></div>
+            <div class="flex justify-between"><span class="text-slate-600">Primary Insulation Thick.:</span><span id="engInsul" class="font-semibold num">0.00 mm</span></div>
+            <div class="flex justify-between"><span class="text-slate-600">33 kV Screen Build:</span><span id="engScreen" class="font-semibold num">0.00 mm</span></div>
+            <div class="flex justify-between"><span class="text-slate-600">Armour Radial Thick.:</span><span id="engArm" class="font-semibold num">0.00 mm</span></div>
+            <div class="flex justify-between"><span class="text-slate-600">Laid-Up Core Factor:</span><span id="engLaid" class="font-semibold num">0.00</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabMatrix" class="hidden space-y-4">
+      <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div class="bg-[#DCE6F1] px-4 py-3 border-b border-slate-300">
+          <h2 class="text-sm font-bold text-[#1B365D] uppercase">Live Ready Reckoner Matrix — 1.1 kV & 33 kV Armoured Cables (AL vs. CU)</h2>
+          <p class="text-xs text-slate-600">Updates automatically with your LME & USD/INR inputs. Click Load to open a row in the calculator.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse">
+            <thead><tr class="bg-[#2C6E7F] text-white text-xs uppercase">
+              <th class="py-2.5 px-3 text-left">Cable Specification</th><th class="py-2.5 px-2 text-center">Voltage</th><th class="py-2.5 px-2 text-right">AL Wt (kg/km)</th><th class="py-2.5 px-3 text-right">AL Ex-Works (₹/m)</th><th class="py-2.5 px-2 text-right">AL Share</th><th class="py-2.5 px-2 text-right">CU Wt (kg/km)</th><th class="py-2.5 px-3 text-right">CU Ex-Works (₹/m)</th><th class="py-2.5 px-2 text-right">CU Share</th><th class="py-2.5 px-3 text-center">Action</th>
+            </tr></thead>
+            <tbody id="matrixTableBody" class="divide-y divide-slate-200 num"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabStd" class="hidden">
+      <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div class="bg-[#DCE6F1] px-4 py-3 border-b border-slate-300"><h2 class="text-sm font-bold text-[#1B365D] uppercase">IS 7098 (Part-1 & Part-2), IS 8130 & IS 3975 Dimensional Master</h2></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm border-collapse num">
+            <thead><tr class="bg-[#2C6E7F] text-white text-xs uppercase">
+              <th class="py-2.5 px-3 text-right">Nominal Area (sq.mm)</th><th class="py-2.5 px-3 text-right">Circular Dia 1C/2C/33kV (mm)</th><th class="py-2.5 px-3 text-right">Sector Dia 3C+ LV (mm)</th><th class="py-2.5 px-3 text-right">XLPE 1.1 kV (mm)</th><th class="py-2.5 px-3 text-right">XLPE 3.3 kV (mm)</th><th class="py-2.5 px-3 text-right">XLPE 33 kV (mm)</th><th class="py-2.5 px-3 text-right">Inner Sheath (mm)</th><th class="py-2.5 px-3 text-right">IS 3975 Round Wire (mm)</th>
+            </tr></thead>
+            <tbody id="stdTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 text-slate-500 text-xs py-3 px-4 mt-8">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between gap-2">
+      <span>Internal Cable Costing Standard (Audited v4) • Conforms to IS 7098 Pt-1/Pt-2, IS 8130 & IS 3975</span>
+      <span>USD/INR for any date comes from Frankfurter (ECB reference rates); LME rates are the ones you save per date in this browser.</span>
+    </div>
+  </footer>
+<script>
+const IS_STANDARDS = [
+  [1.5,1.56,1.56,0.7,2.0,8.8,0.3,1.40],[2.5,2.01,2.01,0.7,2.0,8.8,0.3,1.40],[4,2.55,2.55,0.7,2.0,8.8,0.3,1.40],
+  [6,3.12,3.12,0.7,2.0,8.8,0.3,1.40],[10,4.05,4.05,0.7,2.0,8.8,0.3,1.40],[16,5.10,5.10,0.7,2.0,8.8,0.3,1.40],
+  [25,6.35,5.80,0.9,2.0,8.8,0.3,1.60],[35,7.50,6.80,0.9,2.0,8.8,0.3,1.60],[50,8.60,7.80,1.0,2.0,8.0,0.3,1.60],
+  [70,10.20,9.20,1.1,2.0,8.0,0.4,2.00],[95,11.90,10.80,1.1,2.0,8.0,0.4,2.00],[120,13.40,12.10,1.2,2.0,8.0,0.4,2.00],
+  [150,14.90,13.50,1.4,2.0,8.0,0.5,2.00],[185,16.60,15.10,1.6,2.0,8.0,0.5,2.00],[240,19.00,17.30,1.7,2.2,8.0,0.6,2.50],
+  [300,21.30,20.30,1.8,2.2,8.0,0.6,2.50],[400,23.20,22.10,2.0,2.6,8.0,0.7,2.50],[500,26.20,24.80,2.2,2.6,8.0,0.7,2.50],
+  [630,29.80,28.00,2.4,2.8,8.0,0.7,3.15],[800,33.70,31.50,2.6,3.0,8.0,0.8,3.15],[1000,38.00,35.50,2.8,3.2,8.0,0.8,3.15]
+];
+
+const mp = (label, volt, cores, area, armType, insul) => ({ label, volt, cores, area, armStatus: "Armoured", armType, insul });
+const MATRIX_PRESETS = [
+  mp("4C × 16 sq.mm (Round Wire)","1.1 kV",4,16,"Round Wire","XLPE"),
+  mp("3.5C × 70 sq.mm (Flat Strip)","1.1 kV",3.5,70,"Flat Strip","XLPE"),
+  mp("3.5C × 120 sq.mm (Flat Strip)","1.1 kV",3.5,120,"Flat Strip","XLPE"),
+  mp("3.5C × 240 sq.mm (Flat Strip)","1.1 kV",3.5,240,"Flat Strip","XLPE"),
+  mp("3.5C × 300 sq.mm (Flat Strip)","1.1 kV",3.5,300,"Flat Strip","XLPE"),
+  mp("3.5C × 400 sq.mm (Flat Strip)","1.1 kV",3.5,400,"Flat Strip","XLPE"),
+  mp("1C × 400 sq.mm (Al Flat Strip)","1.1 kV",1,400,"Flat Strip","XLPE"),
+  mp("3C × 70 sq.mm HT (Flat Strip)","33 kV",3,70,"Flat Strip","TR-XLPE"),
+  mp("3C × 95 sq.mm HT (Flat Strip)","33 kV",3,95,"Flat Strip","TR-XLPE"),
+  mp("3C × 120 sq.mm HT (Flat Strip)","33 kV",3,120,"Flat Strip","TR-XLPE"),
+  mp("3C × 185 sq.mm HT (Flat Strip)","33 kV",3,185,"Flat Strip","TR-XLPE"),
+  mp("3C × 240 sq.mm HT (Flat Strip)","33 kV",3,240,"Flat Strip","TR-XLPE"),
+  mp("3C × 300 sq.mm HT (Flat Strip)","33 kV",3,300,"Flat Strip","TR-XLPE"),
+  mp("3C × 400 sq.mm HT (Flat Strip)","33 kV",3,400,"Flat Strip","TR-XLPE"),
+  mp("1C × 400 sq.mm HT (Al Round Wire)","33 kV",1,400,"Round Wire","TR-XLPE"),
+  mp("1C × 630 sq.mm HT (Al Round Wire)","33 kV",1,630,"Round Wire","TR-XLPE")
+];
+
+let latestCalcResult = null;
+
+function initDropdowns() {
+  const sizeSel = document.getElementById("inSize");
+  const stdBody = document.getElementById("stdTableBody");
+  IS_STANDARDS.forEach(row => {
+    const opt = document.createElement("option");
+    opt.value = row[0];
+    opt.textContent = `${row[0]} sq.mm`;
+    if (row[0] === 300) opt.selected = true;
+    sizeSel.appendChild(opt);
+    const tr = document.createElement("tr");
+    tr.className = "hover:bg-slate-50";
+    tr.innerHTML = row.map((v, i) => `<td class="py-2 px-3 text-right ${i === 0 ? 'font-bold text-[#1B365D]' : ''}">${v.toFixed(i === 0 ? 1 : 2)}</td>`).join("");
+    stdBody.appendChild(tr);
+  });
+}
+
+function onVoltageChange() {
+  const volt = document.getElementById("inVolt").value;
+  const insul = document.getElementById("inInsul");
+  if (volt === "33 kV") insul.value = "TR-XLPE";
+  else if (insul.value === "TR-XLPE") insul.value = "XLPE";
+  recalculate();
+}
+
+function toggleArmourType() {
+  const status = document.getElementById("inArmStatus").value;
+  const armType = document.getElementById("inArmType");
+  armType.disabled = (status === "Unarmoured");
+  armType.style.opacity = (status === "Unarmoured") ? "0.5" : "1";
+  recalculate();
+}
+
+function onFreightModeChange() {
+  const mode = document.getElementById("inFreightMode").value;
+  const valInput = document.getElementById("inFreightVal");
+  if (mode === "pct") { valInput.value = "2.5"; valInput.step = "0.1"; }
+  else { valInput.value = "25000"; valInput.step = "500"; }
+  recalculate();
+}
+
+function computeCable(params) {
+  const spec = IS_STANDARDS.find(r => r[0] === params.area) || IS_STANDARDS[15];
+  const [, d_circ, d_sect, x1, x3, x33, t_in_base, w_arm_base] = spec;
+  const effCores = params.cores;
+  const isSector = (params.cores >= 3 && params.volt !== "33 kV");
+  const d_cond = (params.customDia && params.customDia > 0) ? params.customDia : (isSector ? d_sect : d_circ);
+  const t_xlpe = params.volt === "1.1 kV" ? x1 : (params.volt === "3.3 kV" ? x3 : x33);
+  const t_scr = params.volt === "33 kV" ? 1.05 : 0;
+  const t_in = params.cores === 1 ? 0 : t_in_base * (params.volt === "33 kV" ? 1.5 : 1.0);
+  const t_arm = params.armStatus === "Unarmoured" ? 0 : (params.armType === "Flat Strip" ? 0.8 : w_arm_base * (params.volt === "33 kV" ? 1.25 : 1.0));
+
+  let laid = 1.0;
+  if (params.cores === 2) laid = 1.65;
+  else if (params.cores === 3) laid = isSector ? 1.88 : 2.15;
+  else if (params.cores === 3.5) laid = isSector ? 2.02 : 2.25;
+  else if (params.cores === 4) laid = isSector ? 2.15 : 2.41;
+
+  const rhoMetal = params.metal === "CU" ? 8960 : 2700;
+  const w_cond = (params.customWt && params.customWt > 0)
+    ? params.customWt
+    : effCores * (params.area / 1e6) * rhoMetal * (params.sizingPct / 100) * 1000;
+
+  const rt_al = params.lmeAl * params.fx * (1 + params.rodPremPct / 100) / 1000;
+  const rt_cu = params.lmeCu * params.fx * (1 + params.rodPremPct / 100) / 1000;
+  const rt_cond = params.metal === "CU" ? rt_cu : rt_al;
+
+  const d_xlpe_in = d_cond + (params.volt === "33 kV" ? 1.0 : 0);
+  const rhoInsul = params.insul === "PVC" ? 1400 : 925;
+  const w_insul = effCores * (Math.PI / 4 * (Math.pow(d_xlpe_in + 2 * t_xlpe, 2) - Math.pow(d_xlpe_in, 2)) / 1e6) * rhoInsul * 1000;
+  let rt_insul = params.rtXlpe;
+  if (params.insul === "TR-XLPE") rt_insul = params.rtXlpe * (1 + params.trPremPct / 100);
+  else if (params.insul === "PVC") rt_insul = params.rtFrlsh * 0.95;
+
+  let w_scr = 0, c_scr = 0, rt_scr = params.rtSemicon;
+  if (params.volt === "33 kV") {
+    const d_over_xlpe = d_cond + 2 * t_xlpe;
+    const w_semi = effCores * (Math.PI / 4 * (Math.pow(d_over_xlpe + 2.0, 2) - Math.pow(d_over_xlpe, 2)) / 1e6) * 1150 * 1000;
+    const w_cutape = effCores * (Math.PI * (d_over_xlpe + 2.0) * 0.05 * 1.15 / 1e6) * 8960 * 1000;
+    w_scr = w_semi + w_cutape;
+    c_scr = w_semi * params.rtSemicon + w_cutape * rt_cu;
+    rt_scr = w_scr > 0 ? c_scr / w_scr : params.rtSemicon;
+  }
+
+  const d_core = d_cond + 2 * t_xlpe + 2 * t_scr;
+  const d_laid = d_core * laid;
+  const d_in = d_laid + 2 * t_in;
+  const d_arm = d_in + 2 * t_arm;
+  const t_out = Math.max(1.4, 0.035 * d_arm + 0.4);
+  const od = d_arm + 2 * t_out;
+
+  const rt_sheath = params.sheath === "FRLSH PVC" ? params.rtFrlsh : (params.sheath === "Standard PVC" ? params.rtFrlsh * 0.92 : params.rtFrlsh * 1.15);
+  const rhoSheath = params.sheath === "HDPE" ? 950 : 1450;
+
+  const w_in = t_in === 0 ? 0 : (Math.PI / 4 * (Math.pow(d_in, 2) - Math.pow(d_laid, 2)) / 1e6) * 1450 * 1000;
+  const rt_in = params.sheath === "FRLSH PVC" ? params.rtFrlsh : params.rtFrlsh * 0.92;
+
+  const armFill = params.armType === "Flat Strip" ? 0.85 : 0.90;
+  const w_arm = t_arm === 0 ? 0 : (Math.PI / 4 * (Math.pow(d_arm, 2) - Math.pow(d_in, 2)) / 1e6) * (params.cores === 1 ? 2700 : 7850) * armFill * 1000;
+  const rt_arm = t_arm === 0 ? 0 : (params.cores === 1 ? rt_al : params.rtArmGs);
+
+  const w_out = (Math.PI / 4 * (Math.pow(od, 2) - Math.pow(d_arm, 2)) / 1e6) * rhoSheath * 1000;
+
+  const layers = [
+    { sr: 1, name: `Conductor Metal (${params.metal})`, wt: w_cond, rt: rt_cond, costKm: w_cond * rt_cond },
+    { sr: 2, name: `${params.insul} Primary Insulation`, wt: w_insul, rt: rt_insul, costKm: w_insul * rt_insul },
+    { sr: 3, name: `33 kV Semicon & Cu Tape Screen`, wt: w_scr, rt: rt_scr, costKm: c_scr },
+    { sr: 4, name: `PVC Inner Sheath / Bedding`, wt: w_in, rt: rt_in, costKm: w_in * rt_in },
+    { sr: 5, name: params.armStatus === "Unarmoured" ? "Armouring (Unarmoured)" : `Metallic Armour (${params.armType})`, wt: w_arm, rt: rt_arm, costKm: w_arm * rt_arm },
+    { sr: 6, name: `Outer Jacket (${params.sheath})`, wt: w_out, rt: rt_sheath, costKm: w_out * rt_sheath }
+  ];
+
+  const totalWt = layers.reduce((s, l) => s + l.wt, 0);
+  const rmKm = layers.reduce((s, l) => s + l.costKm, 0);
+  const markupKm = rmKm * (params.markupPct / 100);
+  const exWorksKm = rmKm + markupKm;
+  const freightKm = params.freightMode === "pct" ? exWorksKm * (params.freightVal / 100) : params.freightVal;
+  const forKm = exWorksKm + freightKm;
+  const orderVal = forKm * params.qty;
+
+  return { layers, totalWt, rmKm, markupKm, exWorksKm, freightKm, forKm, orderVal, od, d_cond, t_xlpe, t_scr, t_arm, laid,
+    condShare: exWorksKm > 0 ? (layers[0].costKm / exWorksKm) * 100 : 0 };
+}
+
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+
+function getCurrentParams() {
+  return {
+    metal: $("inMetal").value, volt: $("inVolt").value, cores: num("inCores"), area: num("inSize"),
+    insul: $("inInsul").value, armStatus: $("inArmStatus").value, armType: $("inArmType").value, sheath: $("inSheath").value,
+    qty: Math.max(0.01, num("inQty") || 1), freightMode: $("inFreightMode").value, freightVal: Math.max(0, num("inFreightVal") || 0),
+    customDia: num("inCustomDia") || null, customWt: num("inCustomWt") || null,
+    lmeAl: num("rtLmeAl") || 2824, lmeCu: num("rtLmeCu") || 9200, fx: num("rtFx") || 94.00,
+    rodPremPct: num("rtRodPrem") || 0, rtXlpe: num("rtXlpe") || 145, trPremPct: num("rtTrPrem") || 0,
+    rtSemicon: num("rtSemicon") || 175, rtFrlsh: num("rtFrlsh") || 90, rtArmGs: num("rtArmGs") || 85,
+    markupPct: num("rtMarkup") || 0, sizingPct: num("rtSizing") || 93.5
+  };
+}
+
+function fmtINR(n, dec = 0) {
+  return "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
+function recalculate() {
+  const p = getCurrentParams();
+  saveRatesToStorage(p);
+  $("tickerFx").textContent = "₹" + p.fx.toFixed(2);
+  $("tickerAl").textContent = "$" + p.lmeAl.toLocaleString("en-US") + " / MT";
+  $("tickerCu").textContent = "$" + p.lmeCu.toLocaleString("en-US") + " / MT";
+
+  const res = computeCable(p);
+  latestCalcResult = { params: p, res };
+
+  $("kpiExWorksM").textContent = fmtINR(res.exWorksKm / 1000, 2) + " / m";
+  $("kpiExWorksKm").textContent = fmtINR(res.exWorksKm, 0) + " / km (Excl. GST)";
+  $("kpiForM").textContent = fmtINR(res.forKm / 1000, 2) + " / m";
+  $("kpiFreightNote").textContent = p.freightMode === "pct"
+    ? `Incl. ${p.freightVal.toFixed(1)}% Freight (${fmtINR(res.freightKm / 1000, 2)}/m)`
+    : `Incl. Fixed Freight (${fmtINR(res.freightKm / 1000, 2)}/m)`;
+  $("kpiOrderVal").textContent = fmtINR(res.orderVal, 0);
+  $("kpiOrderQty").textContent = `For ${p.qty.toFixed(2)} km (${fmtINR(res.forKm, 0)}/km)`;
+  $("kpiTotalWt").textContent = `${Math.round(res.totalWt).toLocaleString("en-IN")} kg/km`;
+  $("kpiCondShare").textContent = `Conductor Share: ${res.condShare.toFixed(1)}%`;
+  $("kpiOD").textContent = `${res.od.toFixed(1)} mm`;
+  $("kpiSpecBadge").textContent = `${p.cores}C × ${p.area} ${p.metal} ${p.volt} (${p.armStatus === "Unarmoured" ? "Unarm." : p.armType})`;
+
+  $("engDia").textContent = `${res.d_cond.toFixed(2)} mm ${p.customDia ? "(Custom)" : "(IS 8130)"}`;
+  $("engInsul").textContent = `${res.t_xlpe.toFixed(2)} mm (${p.insul})`;
+  $("engScreen").textContent = `${res.t_scr.toFixed(2)} mm`;
+  $("engArm").textContent = `${res.t_arm.toFixed(2)} mm`;
+  $("engLaid").textContent = res.laid.toFixed(2);
+
+  const td = (v, cls = "") => `<td class="py-2 px-3 text-right ${cls}">${v}</td>`;
+  let html = "";
+  res.layers.forEach((l, i) => {
+    const share = res.exWorksKm > 0 ? (l.costKm / res.exWorksKm) * 100 : 0;
+    html += `<tr class="${i % 2 === 1 ? 'bg-slate-50' : 'bg-white'}">
+      <td class="py-2 px-3 text-center text-slate-500">${l.sr}</td>
+      <td class="py-2 px-3 font-medium text-slate-800">${l.name}</td>
+      ${td(l.wt.toFixed(1))}${td(l.rt.toFixed(2))}${td((l.costKm / 1000).toFixed(2))}${td(Math.round(l.costKm).toLocaleString("en-IN"))}${td(share.toFixed(1) + "%")}</tr>`;
+  });
+  const rmShare = res.exWorksKm > 0 ? (res.rmKm / res.exWorksKm) * 100 : 0;
+  const mkpShare = res.exWorksKm > 0 ? (res.markupKm / res.exWorksKm) * 100 : 0;
+  const lbl = t => `<td class="py-2 px-3"></td><td class="py-2 px-3">${t}</td>`;
+  html += `
+    <tr class="bg-[#E6EEF5] font-bold text-slate-900">${lbl("Total Bare Material Cost (Direct RM)")}${td(res.totalWt.toFixed(1))}${td(res.totalWt > 0 ? (res.rmKm / res.totalWt).toFixed(2) : "0.00")}${td((res.rmKm / 1000).toFixed(2))}${td(Math.round(res.rmKm).toLocaleString("en-IN"))}${td(rmShare.toFixed(1) + "%")}</tr>
+    <tr class="bg-white text-slate-700">${lbl("Conversion, Wastage, Overhead & Profit")}${td("—")}${td(p.markupPct.toFixed(1) + "%")}${td((res.markupKm / 1000).toFixed(2))}${td(Math.round(res.markupKm).toLocaleString("en-IN"))}${td(mkpShare.toFixed(1) + "%")}</tr>
+    <tr class="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-600">${lbl("EX-WORKS CABLE COST (EXCL. GST)")}${td(res.totalWt.toFixed(1))}${td("—")}${td((res.exWorksKm / 1000).toFixed(2))}${td(Math.round(res.exWorksKm).toLocaleString("en-IN"))}${td("100.0%")}</tr>
+    <tr class="bg-white text-slate-700">${lbl("Freight & Drum Packing Adder")}${td("—")}${td(p.freightMode === "pct" ? p.freightVal.toFixed(1) + "%" : "Fixed")}${td((res.freightKm / 1000).toFixed(2))}${td(Math.round(res.freightKm).toLocaleString("en-IN"))}${td("—")}</tr>
+    <tr class="bg-[#E6EEF5] font-bold text-[#1B365D] border-t border-slate-400">${lbl(`TOTAL ORDER VALUE (${p.qty.toFixed(2)} km FOR Delivered)`)}${td((res.totalWt * p.qty).toFixed(1))}${td("—")}${td((res.forKm / 1000).toFixed(2))}${td(Math.round(res.orderVal).toLocaleString("en-IN"))}${td("—")}</tr>`;
+  $("costTableBody").innerHTML = html;
+
+  const colors = ["#1B365D", "#2C6E7F", "#D97706", "#64748B", "#0F766E", "#475569"];
+  $("barChartContainer").innerHTML = res.layers.map((l, idx) => {
+    const pct = res.exWorksKm > 0 ? (l.costKm / res.exWorksKm) * 100 : 0;
+    return `<div>
+      <div class="flex justify-between text-xs mb-1"><span class="font-medium text-slate-700 truncate pr-2">${l.name}</span>
+        <span class="font-bold text-slate-900 num">${pct.toFixed(1)}% (${fmtINR(l.costKm / 1000, 1)}/m)</span></div>
+      <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden"><div class="h-2.5 rounded-full transition-all duration-300" style="width:${Math.min(100, pct)}%;background-color:${colors[idx]}"></div></div></div>`;
+  }).join("");
+
+  renderReadyReckoner(p);
+}
+
+function renderReadyReckoner(base) {
+  $("matrixTableBody").innerHTML = MATRIX_PRESETS.map((item, idx) => {
+    const common = { ...base, volt: item.volt, cores: item.cores, area: item.area, armStatus: item.armStatus, armType: item.armType, insul: item.insul, customDia: null, customWt: null };
+    const al = computeCable({ ...common, metal: "AL" });
+    const cu = computeCable({ ...common, metal: "CU" });
+    const isHT = item.volt === "33 kV";
+    return `<tr class="${isHT ? 'bg-sky-50/60' : (idx % 2 === 1 ? 'bg-slate-50' : 'bg-white')} hover:bg-amber-50 transition">
+      <td class="py-2 px-3 font-semibold text-slate-800">${item.label}</td>
+      <td class="py-2 px-2 text-center"><span class="px-2 py-0.5 rounded text-xs font-semibold ${isHT ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-200 text-slate-700'}">${item.volt}</span></td>
+      <td class="py-2 px-2 text-right">${Math.round(al.totalWt).toLocaleString("en-IN")}</td>
+      <td class="py-2 px-3 text-right font-bold text-[#1B365D]">${(al.exWorksKm / 1000).toFixed(2)}</td>
+      <td class="py-2 px-2 text-right text-slate-600">${al.condShare.toFixed(1)}%</td>
+      <td class="py-2 px-2 text-right">${Math.round(cu.totalWt).toLocaleString("en-IN")}</td>
+      <td class="py-2 px-3 text-right font-bold text-[#2C6E7F]">${(cu.exWorksKm / 1000).toFixed(2)}</td>
+      <td class="py-2 px-2 text-right text-slate-600">${cu.condShare.toFixed(1)}%</td>
+      <td class="py-2 px-3 text-center"><button onclick="loadPreset(${idx})" class="bg-[#1B365D] hover:bg-[#2C6E7F] text-white text-xs px-2.5 py-1 rounded font-medium cursor-pointer">Load</button></td></tr>`;
+  }).join("");
+}
+
+function loadPreset(idx) {
+  const item = MATRIX_PRESETS[idx];
+  $("inVolt").value = item.volt; $("inCores").value = String(item.cores); $("inSize").value = String(item.area);
+  $("inArmStatus").value = item.armStatus; $("inArmType").value = item.armType; $("inInsul").value = item.insul;
+  $("inCustomDia").value = ""; $("inCustomWt").value = "";
+  toggleArmourType();
+  switchTab("calc");
+}
+
+function switchTab(tab) {
+  ["calc", "matrix", "std"].forEach(t => {
+    const name = t.charAt(0).toUpperCase() + t.slice(1);
+    $("tab" + name).classList.toggle("hidden", t !== tab);
+    $("btnTab" + name).className = (t === tab ? "tab-active" : "tab-inactive") + " px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer";
+  });
+}
+
+const RATE_FIELDS = { lmeAl: "rtLmeAl", lmeCu: "rtLmeCu", fx: "rtFx", rodPremPct: "rtRodPrem", rtXlpe: "rtXlpe", trPremPct: "rtTrPrem", rtSemicon: "rtSemicon", rtFrlsh: "rtFrlsh", rtArmGs: "rtArmGs", markupPct: "rtMarkup", sizingPct: "rtSizing" };
+
+function saveRatesToStorage(p) {
+  try {
+    const o = {}; Object.keys(RATE_FIELDS).forEach(k => o[k] = p[k]);
+    localStorage.setItem("cable_rates_v4", JSON.stringify(o));
+    localStorage.setItem("cable_rates_saved", new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }));
+  } catch (e) {}
+}
+
+function loadRatesFromStorage() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("cable_rates_v4") || "null");
+    if (saved) {
+      Object.entries(RATE_FIELDS).forEach(([k, id]) => { if (saved[k] !== undefined) $(id).value = saved[k]; });
+    }
+  } catch (e) {}
+  $("rateDate").value = isoToday();
+  fetchRatesForDate(true);
+}
+
+const LME_KEY = "cable_rate_history_v1";
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const prettyDate = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+function setTodayDate() {
+  $("rateDate").value = isoToday();
+  onRateDateChange();
+}
+
+function readHistory() { try { return JSON.parse(localStorage.getItem(LME_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function writeHistory(h) { try { localStorage.setItem(LME_KEY, JSON.stringify(h)); return true; } catch (e) { return false; } }
+
+function findSavedRates(iso) {
+  const h = readHistory();
+  if (h[iso]) return { date: iso, ...h[iso] };
+  const earlier = Object.keys(h).filter(d => d <= iso).sort();
+  if (earlier.length) { const d = earlier[earlier.length - 1]; return { date: d, ...h[d] }; }
+  return null;
+}
+
+function onRateDateChange() { fetchRatesForDate(); }
+
+function saveRatesForDate() {
+  const iso = $("rateDate").value || isoToday();
+  const h = readHistory();
+  h[iso] = { al: num("rtLmeAl"), cu: num("rtLmeCu"), fx: num("rtFx") };
+  const ok = writeHistory(h);
+  $("lastUpdatedText").textContent = ok ? `Saved for ${prettyDate(iso)}` : "Could not save (browser storage blocked)";
+}
+
+async function fetchRatesForDate(silent = false) {
+  const btn = $("syncFxBtn");
+  const iso = $("rateDate").value || isoToday();
+  if (!$("rateDate").value) $("rateDate").value = iso;
+  if (!silent) btn.textContent = "Fetching...";
+  const notes = [];
+
+  let fxOk = false;
+  try {
+    const path = iso >= isoToday() ? "latest" : iso;
+    const resp = await fetch(`https://api.frankfurter.dev/v1/${path}?base=USD&symbols=INR`);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const data = await resp.json();
+    if (data && data.rates && data.rates.INR) {
+      $("rtFx").value = parseFloat(data.rates.INR).toFixed(2);
+      fxOk = true;
+      notes.push(data.date === iso ? "USD/INR fetched" : `USD/INR of ${prettyDate(data.date)}`);
+    }
+  } catch (err) {}
+
+  const saved = findSavedRates(iso);
+  if (saved) {
+    if (saved.al) $("rtLmeAl").value = saved.al;
+    if (saved.cu) $("rtLmeCu").value = saved.cu;
+    if (!fxOk && saved.fx) { $("rtFx").value = saved.fx; fxOk = true; notes.push("USD/INR saved"); }
+    notes.push(saved.date === iso ? "LME saved" : `LME of ${prettyDate(saved.date)}`);
+  } else {
+    notes.push("no saved LME - enter and press Save for Date");
+  }
+
+  $("fxStatusBadge").textContent = fxOk ? `Rates for ${prettyDate(iso)}` : "Offline / Manual Rates Active";
+  $("lastUpdatedText").textContent = notes.join(" • ");
+  if (!silent) btn.textContent = "Fetch Date Rates";
+  recalculate();
+}
+
+function resetDefaultRates() {
+  try { localStorage.removeItem("cable_rates_v4"); localStorage.removeItem("cable_rates_saved"); } catch (e) {}
+  const defs = { rtLmeAl: 2824, rtLmeCu: 9200, rtFx: 94.00, rtRodPrem: 5.0, rtXlpe: 145.00, rtTrPrem: 18.0, rtSemicon: 175.00, rtFrlsh: 90.00, rtArmGs: 85.00, rtMarkup: 14.0, rtSizing: 93.5 };
+  Object.entries(defs).forEach(([id, v]) => $(id).value = v);
+  $("fxStatusBadge").textContent = "Date Lookup Ready";
+  recalculate();
+}
+
+function exportQuoteCSV() {
+  if (!latestCalcResult) return;
+  const { params: p, res } = latestCalcResult;
+  const rows = [
+    ["INTERNAL CABLE COSTING QUOTE (IS 7098 / IS 8130)"],
+    ["Specification", `${p.cores}C x ${p.area} sq.mm ${p.metal} ${p.volt} ${p.insul} ${p.armStatus} (${p.armType}) ${p.sheath}`],
+    ["LME Aluminium (USD/MT)", p.lmeAl, "LME Copper (USD/MT)", p.lmeCu, "USD/INR", p.fx],
+    [],
+    ["Sr.", "Component", "Net Weight (kg/km)", "Rate (Rs./kg)", "Cost (Rs./m)", "Cost (Rs./km)", "Share (%)"],
+    ...res.layers.map(l => [l.sr, l.name, l.wt.toFixed(1), l.rt.toFixed(2), (l.costKm/1000).toFixed(2), Math.round(l.costKm), ((l.costKm/res.exWorksKm)*100).toFixed(1) + "%"]),
+    ["", "Total Bare Material", res.totalWt.toFixed(1), "", (res.rmKm/1000).toFixed(2), Math.round(res.rmKm), ""],
+    ["", "Markup (Conv+OH+Profit)", "", p.markupPct + "%", (res.markupKm/1000).toFixed(2), Math.round(res.markupKm), ""],
+    ["", "EX-WORKS CABLE COST", res.totalWt.toFixed(1), "", (res.exWorksKm/1000).toFixed(2), Math.round(res.exWorksKm), "100.0%"],
+    ["", "Freight & Packing", "", "", (res.freightKm/1000).toFixed(2), Math.round(res.freightKm), ""],
+    ["", `FOR Delivered Total (${p.qty} km)`, (res.totalWt*p.qty).toFixed(1), "", (res.forKm/1000).toFixed(2), Math.round(res.orderVal), ""]
+  ];
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Cable_Quote_${p.cores}Cx${p.area}_${p.metal}_${p.volt.replace(" ", "")}.csv`;
+  a.click();
+}
+
+initDropdowns();
+loadRatesFromStorage();
+recalculate();
+</script>
+</body>
+</html>
