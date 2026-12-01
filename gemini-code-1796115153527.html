@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Internal Cable Costing Standard — 1.1 kV / 3.3 kV / 33 kV (CU & AL)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root { color-scheme: light; box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .num { font-variant-numeric: tabular-nums; }
+    .input-editable { background-color: #fffbeb; border-color: #f59e0b; color: #78350f; font-weight: 600; }
+    .input-editable:focus { outline: none; border-color: #1b365d; box-shadow: 0 0 0 2px rgba(27, 54, 93, 0.2); }
+    .input-override { background-color: #fef3c7; border-color: #d97706; color: #78350f; font-weight: 600; }
+    .tab-active { background-color: #1b365d; color: #ffffff; border-color: #1b365d; }
+    .tab-inactive { background-color: #ffffff; color: #334155; border-color: #cbd5e1; }
+    .tab-inactive:hover { background-color: #f8fafc; }
+    @media print { .no-print { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-[#1B365D] text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span class="bg-[#2C6E7F] text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded">IS 7098 / IS 8130 / IS 3975</span>
+          <span id="fxStatusBadge" class="bg-emerald-700/80 text-emerald-100 text-xs font-medium px-2.5 py-1 rounded">Cash Basis Active</span>
+          <a href="https://www.lme.com/metals/non-ferrous/lme-aluminium#Price+graphs" target="_blank" rel="noopener noreferrer" class="bg-slate-800 hover:bg-slate-700 text-sky-200 text-xs font-medium px-2.5 py-1 rounded border border-slate-600 no-print">LME Aluminium Graphs ↗</a>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold mt-1.5 tracking-tight">Internal Cable Costing Standard — 1.1 kV, 3.3 kV & 33 kV</h1>
+        <p class="text-slate-300 text-xs sm:text-sm mt-0.5">CU & AL Power Cables • Armoured / Unarmoured • Flat Strip & Round Wire • XLPE / TR-XLPE / PVC</p>
+      </div>
+      <div class="bg-[#132744] border border-slate-700 rounded-lg p-3 flex flex-wrap items-center justify-end gap-4 text-xs sm:text-sm lg:ml-auto">
+        <div class="bg-slate-900/80 border border-amber-400/70 rounded-md px-2.5 py-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="rateDate" class="text-amber-300 block text-[11px] font-semibold uppercase">Select Date</label>
+            <button type="button" onclick="setTodayDate()" class="text-[10px] text-sky-300 hover:text-white underline cursor-pointer no-print">Today</button>
+          </div>
+          <input id="rateDate" type="date" onchange="onRateDateChange()" class="mt-0.5 rounded bg-slate-800 border border-slate-600 text-white px-2 py-1 text-xs font-semibold num" style="color-scheme: dark;" />
+        </div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">USD / INR</span><span id="tickerFx" class="font-bold text-amber-300 num text-base">₹94.00</span></div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">LME Al Cash</span><span id="tickerAl" class="font-bold text-sky-300 num text-base">$2,929 / MT</span></div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div><span class="text-slate-400 block text-[11px] uppercase">LME Cu Cash</span><span id="tickerCu" class="font-bold text-orange-300 num text-base">$9,200 / MT</span></div>
+        <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
+        <div class="flex flex-col gap-1 no-print">
+          <div class="flex gap-1.5">
+            <button id="syncFxBtn" onclick="fetchRatesForDate()" class="bg-[#2C6E7F] hover:bg-[#235967] text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer">Fetch Date Rates</button>
+            <button onclick="saveRatesForDate()" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold px-3 py-1.5 rounded text-xs transition cursor-pointer" title="Save the Cash LME and USD/INR values currently entered against the selected date">Save Cash Rate</button>
+          </div>
+          <span id="lastUpdatedText" class="text-[10px] text-slate-400 text-right">Cash basis • Up to today only</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="max-w-7xl w-full mx-auto px-4 pt-5 no-print">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 pb-3">
+      <div class="flex flex-wrap gap-2">
+        <button id="btnTabCalc" onclick="switchTab('calc')" class="tab-active px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">1. Costing Calculator</button>
+        <button id="btnTabMatrix" onclick="switchTab('matrix')" class="tab-inactive px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">2. Ready Reckoner (1.1 kV & 33 kV)</button>
+        <button id="btnTabStd" onclick="switchTab('std')" class="tab-inactive px-4 py-2 rounded-md text-sm font-semibold border transition cursor-pointer">3. IS 7098 / IS 8130 Master</button>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="exportQuoteCSV()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer">Export CSV Quote</button>
+        <button onclick="window.print()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-30
